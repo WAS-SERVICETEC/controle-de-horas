@@ -13,7 +13,7 @@ function cabecalho(string $titulo, ?array $u = null, string $ativo = ''): void
 <title><?= e($titulo) ?> · <?= e(app_nome()) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=1">
+<link rel="stylesheet" href="assets/style.css?v=2">
 </head>
 <body>
 <div class="wrap">
@@ -37,6 +37,7 @@ function cabecalho(string $titulo, ?array $u = null, string $ativo = ''): void
     <?php endif; ?>
     <a href="historico.php" class="<?= $ativo === 'historico' ? 'on' : '' ?>">Histórico</a>
     <?php if ($u['perfil'] === 'admin'): ?>
+      <a href="colaboradores.php" class="<?= $ativo === 'colaboradores' ? 'on' : '' ?>">Colaboradores</a>
       <a href="usuarios.php" class="<?= $ativo === 'usuarios' ? 'on' : '' ?>">Usuários</a>
     <?php endif; ?>
   </nav>
@@ -62,6 +63,50 @@ document.querySelectorAll('[data-calc]').forEach(function (out) {
     out.textContent = Math.floor(d / 60) + 'h' + String(d % 60).padStart(2, '0');
   }
   i.addEventListener('input', upd); t.addEventListener('input', upd); upd();
+});
+// Busca de colaborador por parte do nome
+document.querySelectorAll('[data-colab]').forEach(function (inp) {
+  var f = inp.closest('form'), hid = f.querySelector('[name=colaborador_id]'), mat = f.querySelector('[name=matricula]'),
+      set = f.querySelector('[name=setor]'), box = document.getElementById('colabLista'), info = document.getElementById('colabInfo'),
+      itens = [], sel = -1, timer = null, seq = 0;
+  function fechar() { box.hidden = true; sel = -1; }
+  function marcar(i) { sel = i; Array.prototype.forEach.call(box.children, function (li, k) { li.setAttribute('aria-selected', k === i ? 'true' : 'false'); if (k === i) li.scrollIntoView({ block: 'nearest' }); }); }
+  function escolher(c) {
+    inp.value = c.nome; hid.value = c.id; mat.value = c.matricula; if (c.setor) set.value = c.setor;
+    info.textContent = 'Matrícula ' + c.matricula + (c.setor ? ' · ' + c.setor : ''); info.className = 'sub ok'; fechar();
+  }
+  function mostrar(lista) {
+    itens = lista; box.replaceChildren();
+    if (!lista.length) { var li = document.createElement('li'); li.className = 'vazio'; li.textContent = 'Ninguém encontrado com esse nome'; box.appendChild(li); box.hidden = false; return; }
+    lista.forEach(function (c, i) {
+      var li = document.createElement('li'); li.setAttribute('role', 'option');
+      var n = document.createElement('span'); n.textContent = c.nome;
+      var m = document.createElement('small'); m.textContent = c.matricula + (c.setor ? ' · ' + c.setor : '');
+      li.append(n, m);
+      li.addEventListener('mousedown', function (ev) { ev.preventDefault(); escolher(c); });
+      box.appendChild(li);
+    });
+    box.hidden = false; marcar(0);
+  }
+  inp.addEventListener('input', function () {
+    hid.value = ''; info.textContent = inp.value.trim().length >= 2 ? 'Escolha um nome da lista' : ''; info.className = 'sub';
+    clearTimeout(timer);
+    var q = inp.value.trim(); if (q.length < 2) { fechar(); return; }
+    timer = setTimeout(function () {
+      var my = ++seq;
+      fetch('colaboradores_busca.php?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (l) { if (my === seq) mostrar(l); }).catch(function () {});
+    }, 180);
+  });
+  inp.addEventListener('keydown', function (ev) {
+    if (box.hidden || !itens.length) return;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); marcar(Math.min(sel + 1, itens.length - 1)); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); marcar(Math.max(sel - 1, 0)); }
+    else if (ev.key === 'Enter') { if (sel >= 0) { ev.preventDefault(); escolher(itens[sel]); } }
+    else if (ev.key === 'Escape') { fechar(); }
+  });
+  inp.addEventListener('blur', function () { setTimeout(fechar, 120); });
 });
 // Confirmação embutida para botões perigosos
 document.querySelectorAll('form[data-confirm]').forEach(function (f) {

@@ -19,6 +19,8 @@ PHP 8.1+ e MySQL/MariaDB, sem dependências externas.
 | `aprovacao.php` | Fila de pendentes para aprovar/recusar |
 | `historico.php` | Histórico com filtros e CSV |
 | `usuarios.php` | Cadastro de usuários (só administrador) |
+| `colaboradores.php` | Lista de colaboradores e importação da planilha (só administrador) |
+| `colaboradores_busca.php` | Busca por parte do nome usada no formulário |
 | `instalar.php` | Cria o primeiro administrador (só funciona com o banco vazio) |
 | `inc/` | Conexão, sessão, segurança e layout |
 | `database/schema.sql` | Estrutura do banco |
@@ -35,6 +37,12 @@ PHP 8.1+ e MySQL/MariaDB, sem dependências externas.
 6. Ativar SSL (Let's Encrypt) no subdomínio.
 7. Abrir `https://<subdominio>/instalar.php` e criar o administrador.
 8. Entrar, ir em **Usuários** e cadastrar os gestores e a aprovadora. O sistema mostra uma senha temporária, que a pessoa troca no primeiro acesso.
+
+## Colaboradores
+
+Em **Colaboradores** (administrador), copie no Excel as colunas matrícula e nome (e, opcionalmente, setor) e cole no quadro de importação, ou envie um CSV. A importação atualiza quem já existe pela matrícula. Depois disso, na solicitação o gestor digita parte do nome ou a matrícula e escolhe na lista.
+
+A planilha de colaboradores tem dados pessoais: ela nunca vai para o Git. O banco é atualizado sozinho quando uma versão nova precisa de tabelas novas.
 
 ## Rodar no computador
 

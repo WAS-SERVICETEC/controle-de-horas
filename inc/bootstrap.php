@@ -39,6 +39,35 @@ function db(): PDO
     return $pdo;
 }
 
+/**
+ * Atualiza o banco automaticamente quando uma versão nova do sistema precisa de tabelas
+ * ou colunas novas. Roda uma vez por sessão e não apaga nada.
+ */
+function migrar(): void
+{
+    if (($_SESSION['migracao'] ?? 0) >= 2) {
+        return;
+    }
+    $pdo = db();
+    $pdo->exec("CREATE TABLE IF NOT EXISTS colaboradores (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        matricula VARCHAR(20) NOT NULL,
+        nome VARCHAR(100) NOT NULL,
+        setor VARCHAR(60) NOT NULL DEFAULT '',
+        ativo TINYINT(1) NOT NULL DEFAULT 1,
+        atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uk_colab_matricula (matricula),
+        KEY idx_colab_nome (nome)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $tem = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'solicitacoes' AND COLUMN_NAME = 'colaborador_id'")->fetchColumn();
+    if (!$tem) {
+        $pdo->exec('ALTER TABLE solicitacoes ADD colaborador_id INT UNSIGNED NULL AFTER gestor_id, ADD KEY idx_solic_colab (colaborador_id)');
+    }
+    $_SESSION['migracao'] = 2;
+}
+
 function q(string $sql, array $params = []): PDOStatement
 {
     $st = db()->prepare($sql);
@@ -116,6 +145,7 @@ function exigir_login(array $perfis = []): array
     if (!$u) {
         redirect('login.php');
     }
+    migrar();
     if ($u['trocar_senha'] && basename($_SERVER['SCRIPT_NAME']) !== 'senha.php') {
         flash('Defina uma nova senha antes de continuar.', 'aviso');
         redirect('senha.php');

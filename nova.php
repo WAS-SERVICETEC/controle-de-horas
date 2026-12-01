@@ -3,13 +3,26 @@ require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
 $u = exigir_login();
 
-$v = ['colaborador' => '', 'matricula' => '', 'setor' => $u['setor'], 'data' => date('Y-m-d'), 'inicio' => '18:00', 'fim' => '20:00', 'motivo' => ''];
+$v = ['colaborador_id' => '', 'colaborador' => '', 'matricula' => '', 'setor' => $u['setor'], 'data' => date('Y-m-d'), 'inicio' => '18:00', 'fim' => '20:00', 'motivo' => ''];
 $erros = [];
+$temLista = (int)q('SELECT COUNT(*) FROM colaboradores WHERE ativo = 1')->fetchColumn() > 0;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     foreach ($v as $k => $_) {
         $v[$k] = trim((string)($_POST[$k] ?? ''));
+    }
+    $colab = null;
+    if ($v['colaborador_id'] !== '') {
+        $colab = q('SELECT * FROM colaboradores WHERE id = ? AND ativo = 1', [(int)$v['colaborador_id']])->fetch() ?: null;
+        if ($colab) {
+            $v['colaborador'] = $colab['nome'];
+            $v['matricula'] = $colab['matricula'];
+            if ($v['setor'] === '') $v['setor'] = $colab['setor'];
+        }
+    }
+    if (!$colab && $temLista) {
+        $erros[] = 'Escolha o colaborador na lista: digite parte do nome e clique no nome certo.';
     }
     if ($v['colaborador'] === '' || mb_strlen($v['colaborador']) > 100) $erros[] = 'Informe o nome do colaborador.';
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v['data']) || !strtotime($v['data'])) $erros[] = 'Informe uma data válida.';
@@ -24,8 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     if (!$erros) {
-        q('INSERT INTO solicitacoes (gestor_id, colaborador, matricula, setor, data, inicio, fim, minutos, motivo) VALUES (?,?,?,?,?,?,?,?,?)', [
-            $u['id'], $v['colaborador'], mb_substr($v['matricula'], 0, 20), mb_substr($v['setor'], 0, 60),
+        q('INSERT INTO solicitacoes (gestor_id, colaborador_id, colaborador, matricula, setor, data, inicio, fim, minutos, motivo) VALUES (?,?,?,?,?,?,?,?,?,?)', [
+            $u['id'], $colab ? (int)$colab['id'] : null, $v['colaborador'], mb_substr($v['matricula'], 0, 20), mb_substr($v['setor'], 0, 60),
             $v['data'], $v['inicio'], $v['fim'], $min, $v['motivo'],
         ]);
         flash('Solicitação de ' . fmt_horas($min) . ' para ' . $v['colaborador'] . ' enviada para aprovação.');
@@ -39,7 +52,14 @@ foreach ($erros as $er): ?><div class="flash erro"><?= e($er) ?></div><?php endf
 <form class="card" method="post" novalidate>
   <?= csrf_field() ?>
   <div class="grid">
-    <div class="f w2"><label for="colaborador">Colaborador</label><input id="colaborador" name="colaborador" required maxlength="100" placeholder="Nome completo" value="<?= e($v['colaborador']) ?>"></div>
+    <div class="f w2"><label for="colaborador">Colaborador</label>
+      <div class="ac">
+        <input id="colaborador" name="colaborador" required maxlength="100" autocomplete="off" role="combobox" aria-controls="colabLista" aria-autocomplete="list"
+          placeholder="<?= $temLista ? 'Digite parte do nome ou a matrícula' : 'Nome completo' ?>" value="<?= e($v['colaborador']) ?>" <?= $temLista ? 'data-colab' : '' ?>>
+        <ul id="colabLista" role="listbox" hidden></ul>
+      </div>
+      <input type="hidden" name="colaborador_id" value="<?= e($v['colaborador_id']) ?>">
+      <span id="colabInfo" class="sub"><?= $v['colaborador_id'] !== '' ? 'Matrícula ' . e($v['matricula']) : '' ?></span></div>
     <div class="f"><label for="matricula">Matrícula</label><input id="matricula" name="matricula" maxlength="20" placeholder="Opcional" value="<?= e($v['matricula']) ?>"></div>
     <div class="f"><label for="setor">Setor</label><input id="setor" name="setor" maxlength="60" value="<?= e($v['setor']) ?>"></div>
     <div class="f"><label for="data">Data das horas extras</label><input id="data" name="data" type="date" required value="<?= e($v['data']) ?>"></div>
