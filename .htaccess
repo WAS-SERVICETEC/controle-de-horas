@@ -1,0 +1,7 @@
+Options -Indexes
+
+# Bloqueia acesso direto a arquivos internos
+<FilesMatch "^(config\.php|config\.exemplo\.php|README\.md|\.gitignore)$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 ^/(inc|database|\.git)(/|$)
