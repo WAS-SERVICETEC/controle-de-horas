@@ -45,7 +45,7 @@ function db(): PDO
  */
 function migrar(): void
 {
-    if (($_SESSION['migracao'] ?? 0) >= 2) {
+    if (($_SESSION['migracao'] ?? 0) >= 3) {
         return;
     }
     $pdo = db();
@@ -65,7 +65,36 @@ function migrar(): void
     if (!$tem) {
         $pdo->exec('ALTER TABLE solicitacoes ADD colaborador_id INT UNSIGNED NULL AFTER gestor_id, ADD KEY idx_solic_colab (colaborador_id)');
     }
-    $_SESSION['migracao'] = 2;
+    // horas extras pagas na folha (Domínio), enviadas pelo script do servidor Apoio (api_folha.php)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS folha_he (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        emp INT NOT NULL,
+        cod_fun INT NOT NULL,
+        cpf VARCHAR(14) NOT NULL DEFAULT '',
+        nome VARCHAR(120) NOT NULL DEFAULT '',
+        cod_cargo INT NULL,
+        cargo VARCHAR(120) NOT NULL DEFAULT '',
+        cod_depto INT NULL,
+        depto VARCHAR(120) NOT NULL DEFAULT '',
+        data DATE NOT NULL,
+        tipo INT NULL,
+        cod_eve INT NOT NULL,
+        evento VARCHAR(120) NOT NULL DEFAULT '',
+        horas DECIMAL(10,2) NOT NULL DEFAULT 0,
+        valor DECIMAL(12,2) NOT NULL DEFAULT 0,
+        pd VARCHAR(2) NOT NULL DEFAULT '',
+        origem VARCHAR(10) NOT NULL DEFAULT '',
+        PRIMARY KEY (id),
+        KEY idx_fhe_data (emp, data),
+        KEY idx_fhe_fun (emp, cod_fun),
+        KEY idx_fhe_depto (emp, cod_depto)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS folha_envios (
+        id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+        emp INT NOT NULL, desde DATE NOT NULL, linhas INT NOT NULL, em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $_SESSION['migracao'] = 3;
 }
 
 function q(string $sql, array $params = []): PDOStatement
@@ -167,6 +196,19 @@ function pode_aprovar(array $u): bool
 function fmt_horas(int $min): string
 {
     return intdiv($min, 60) . 'h' . str_pad((string)($min % 60), 2, '0', STR_PAD_LEFT);
+}
+function fmt_hdec(float $h): string
+{
+    return number_format($h, 2, ',', '.') . ' h';
+}
+function fmt_rs(float $v): string
+{
+    return 'R$ ' . number_format($v, 2, ',', '.');
+}
+function folha_emp(): int
+{
+    global $CONFIG;
+    return (int)($CONFIG['folha_empresa'] ?? 58);
 }
 function fmt_data(?string $d): string
 {

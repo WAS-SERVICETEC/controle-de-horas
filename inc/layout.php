@@ -13,7 +13,7 @@ function cabecalho(string $titulo, ?array $u = null, string $ativo = ''): void
 <title><?= e($titulo) ?> · <?= e(app_nome()) ?></title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 </head>
 <body>
 <div class="wrap">
@@ -36,6 +36,9 @@ function cabecalho(string $titulo, ?array $u = null, string $ativo = ''): void
       <a href="aprovacao.php" class="<?= $ativo === 'aprovacao' ? 'on' : '' ?>">Aprovação<?php if ($pend): ?> <span class="badge"><?= $pend ?></span><?php endif; ?></a>
     <?php endif; ?>
     <a href="historico.php" class="<?= $ativo === 'historico' ? 'on' : '' ?>">Histórico</a>
+    <?php if (pode_aprovar($u)): ?>
+      <a href="painel.php" class="<?= $ativo === 'painel' ? 'on' : '' ?>">Painel de horas</a>
+    <?php endif; ?>
     <?php if ($u['perfil'] === 'admin'): ?>
       <a href="colaboradores.php" class="<?= $ativo === 'colaboradores' ? 'on' : '' ?>">Colaboradores</a>
       <a href="usuarios.php" class="<?= $ativo === 'usuarios' ? 'on' : '' ?>">Usuários</a>

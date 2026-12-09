@@ -50,3 +50,22 @@ A planilha de colaboradores tem dados pessoais: ela nunca vai para o Git. O banc
 copy config.exemplo.php config.php   (e preencher com um MySQL local)
 php -S localhost:8090
 ```
+
+## Painel de horas (horas extras pagas na folha do Domínio)
+
+Aba **Painel de horas** (administrador e aprovadora): total geral de horas extras e valor pago, por departamento,
+mês a mês, por tipo de hora extra e por funcionário, com a comparação entre o que a folha pagou e o que foi
+solicitado e aprovado aqui. Empresa fixa: **58** (`folha_empresa`).
+
+O banco do Domínio fica na rede interna, então quem lê é um script Perl no servidor **Apoio**, que envia para cá:
+
+1. No `config.php` do Plesk, preencha `folha_chave` com uma chave longa (40 letras e números).
+2. No Apoio, copie `apoio/horas_extras.conf.exemplo` para `/etc/apoio/horas_extras.conf` (fora do SVN) e preencha:
+   conexão ODBC do Domínio (ou use o `$dbhDominio` do `control.pl`), `horas_url` e a mesma `horas_chave`.
+3. Coloque `apoio/form_otcbr_rh_horas_extras_dominio.pl` no SVN dos painéis (cgi-bin) e cadastre o programa
+   `RHHEDOM` nos direitos. Pelo navegador ele mostra o resumo por mês e o botão **Enviar para o Controle de Horas**.
+4. Tarefa agendada (cron) no Apoio, de hora em hora:
+   `15 7-19 * * 1-6  cd /usr/lib/cgi-bin && perl form_otcbr_rh_horas_extras_dominio.pl --enviar`
+
+Hora extra = evento cujo nome tem "EXTRA" ou "H.E." (50%, 100%, noturna, DSR s/ horas extras).
+A quantidade de horas vem da coluna `coluna_horas` (padrão `fm.VALOR_INF`); o valor é `VALOR_CAL`.

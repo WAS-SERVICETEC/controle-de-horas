@@ -10,6 +10,11 @@ return [
     // Nome que aparece no topo das páginas
     'app_nome' => 'Controle de Horas',
 
+    // Horas extras da folha (Domínio): o script do servidor Apoio envia para api_folha.php com esta chave.
+    // Gere uma chave longa (ex.: 40 letras e números) e coloque a MESMA no script Perl. Nunca vai para o Git.
+    'folha_chave' => '',
+    'folha_empresa' => 58,
+
     // Fuso horário usado para datas e horários
     'fuso' => 'America/Sao_Paulo',
 ];
