@@ -66,7 +66,7 @@ cabecalho('Painel de horas', $u, 'painel');
     </form>
   </div>
   <?php if (!$anos): ?>
-    <p class="vazio">Ainda não chegaram dados da folha. Rode o script do servidor Apoio (RH › Horas extras Domínio) para enviar.</p>
+    <p class="vazio">Ainda não chegaram dados da folha. No servidor Apoio: <code>perl /var/www/cgi-bin/enviar-horas-extras.pl</code> (veja o README).</p>
   <?php else: ?>
   <div class="grid ph-kpis">
     <div class="ph-kpi"><small>Horas extras</small><b><?= fmt_hdec((float)$tot['h']) ?></b><span><?= e($periodo) ?></span></div>

@@ -57,15 +57,25 @@ Aba **Painel de horas** (administrador e aprovadora): total geral de horas extra
 mês a mês, por tipo de hora extra e por funcionário, com a comparação entre o que a folha pagou e o que foi
 solicitado e aprovado aqui. Empresa fixa: **58** (`folha_empresa`).
 
-O banco do Domínio fica na rede interna, então quem lê é um script Perl no servidor **Apoio**, que envia para cá:
+O banco do Domínio fica na rede interna, então quem lê é o servidor **Apoio** — mesmo modelo do envio da produção do
+Lensware para o CRM (`enviar-producao.pl`): script só de terminal/cron, que só LÊ o banco e manda por HTTPS com chave.
 
 1. No `config.php` do Plesk, preencha `folha_chave` com uma chave longa (40 letras e números).
-2. No Apoio, copie `apoio/horas_extras.conf.exemplo` para `/etc/apoio/horas_extras.conf` (fora do SVN) e preencha:
-   conexão ODBC do Domínio (ou use o `$dbhDominio` do `control.pl`), `horas_url` e a mesma `horas_chave`.
-3. Coloque `apoio/form_otcbr_rh_horas_extras_dominio.pl` no SVN dos painéis (cgi-bin) e cadastre o programa
-   `RHHEDOM` nos direitos. Pelo navegador ele mostra o resumo por mês e o botão **Enviar para o Controle de Horas**.
-4. Tarefa agendada (cron) no Apoio, de hora em hora:
-   `15 7-19 * * 1-6  cd /usr/lib/cgi-bin && perl form_otcbr_rh_horas_extras_dominio.pl --enviar`
+2. No Apoio, crie `/opt/crm/horas-extras.conf` (chmod 600, fora do SVN):
+   ```
+   chave = A_MESMA_folha_chave_DO_config.php
+   url   = https://<subdominio-do-controle-de-horas>/api_folha.php
+   dsn   = dbi:ODBC:DSN=DOMINIO
+   usuario = ...
+   senha   = ...
+   ```
+   Sem `dsn` no arquivo, o script usa `$bancoDominio`, `$usuarioDominio` e `$passwordDominio` do `/var/www/cgi-bin/db_acessos.cfg`.
+3. Coloque `apoio/enviar-horas-extras.pl` no SVN dos painéis → `/var/www/cgi-bin/enviar-horas-extras.pl`
+   (pelo navegador ele recusa: só terminal e cron).
+4. Teste sem enviar: `perl /var/www/cgi-bin/enviar-horas-extras.pl --teste` (total por mês e os eventos encontrados).
+5. Cron no Apoio, de hora em hora no horário comercial:
+   `15 7-19 * * 1-6 /usr/bin/perl /var/www/cgi-bin/enviar-horas-extras.pl >> /var/log/horas-extras.log 2>&1`
 
 Hora extra = evento cujo nome tem "EXTRA" ou "H.E." (50%, 100%, noturna, DSR s/ horas extras).
-A quantidade de horas vem da coluna `coluna_horas` (padrão `fm.VALOR_INF`); o valor é `VALOR_CAL`.
+A quantidade de horas vem da coluna `coluna_horas` (padrão `fm.VALOR_INF`, troque no .conf se for outra); o valor é `VALOR_CAL`.
+Cada envio manda tudo desde `desde` (padrão 2025-01-01) e o sistema substitui esse período: envio repetido não duplica.
