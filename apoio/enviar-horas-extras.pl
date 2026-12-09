@@ -106,8 +106,9 @@ while (my $r = $sth->fetchrow_hashref('NAME_uc')) {
 	my $data = substr($r->{DATAFOLHA} // '', 0, 10);
 	next unless $data =~ /^\d{4}-\d{2}-\d{2}$/;
 	my ($h, $v) = (($r->{HORAS} // 0) + 0, ($r->{VALOR} // 0) + 0);
-	# reflexo no DSR é só valor: a quantidade informada nele não é hora trabalhada (não soma nas horas)
-	$h = 0 if ($r->{EVENTO} // '') =~ /DSR|REFLEXO/i;
+	# horas só nos eventos de percentual (50%, 100%...): reflexo no DSR e "mês anterior" são só valor
+	# (no 241 "HORAS EXTRAS Mês Anterior" a VALOR_INF traz o próprio valor em R$, não horas)
+	$h = 0 if ($r->{EVENTO} // '') =~ /DSR|REFLEXO/i || ($r->{EVENTO} // '') !~ /\d\s*%/;
 	push @linhas, {
 		cod_fun => $r->{COD_FUN} + 0, cpf => txt($r->{CPF}), nome => txt($r->{NOMEFUN}),
 		cod_cargo => defined $r->{CODCARGO} ? $r->{CODCARGO} + 0 : undef, cargo => txt($r->{CARGO}),
