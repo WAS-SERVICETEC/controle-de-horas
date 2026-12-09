@@ -45,7 +45,7 @@ function db(): PDO
  */
 function migrar(): void
 {
-    if (($_SESSION['migracao'] ?? 0) >= 3) {
+    if (($_SESSION['migracao'] ?? 0) >= 4) {
         return;
     }
     $pdo = db();
@@ -94,7 +94,13 @@ function migrar(): void
         emp INT NOT NULL, desde DATE NOT NULL, linhas INT NOT NULL, em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    $_SESSION['migracao'] = 3;
+    // lixeira: excluir só esconde; "apagar de vez" remove
+    $tem = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'solicitacoes' AND COLUMN_NAME = 'excluido_em'")->fetchColumn();
+    if (!$tem) {
+        $pdo->exec('ALTER TABLE solicitacoes ADD excluido_em DATETIME NULL, ADD excluido_por INT UNSIGNED NULL, ADD KEY idx_solic_excl (excluido_em)');
+    }
+    $_SESSION['migracao'] = 4;
 }
 
 function q(string $sql, array $params = []): PDOStatement

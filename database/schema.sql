@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS solicitacoes (
   aprovador_id INT UNSIGNED NULL,
   decidido_em DATETIME NULL,
   observacao VARCHAR(300) NOT NULL DEFAULT '',
+  excluido_em DATETIME NULL,
+  excluido_por INT UNSIGNED NULL,
   criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_solic_status (status),

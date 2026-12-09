@@ -3,7 +3,7 @@ function cabecalho(string $titulo, ?array $u = null, string $ativo = ''): void
 {
     $pend = 0;
     if ($u && pode_aprovar($u)) {
-        $pend = (int)q("SELECT COUNT(*) FROM solicitacoes WHERE status = 'pendente'")->fetchColumn();
+        $pend = (int)q("SELECT COUNT(*) FROM solicitacoes WHERE status = 'pendente' AND excluido_em IS NULL")->fetchColumn();
     }
     ?><!doctype html>
 <html lang="pt-BR">
@@ -130,7 +130,7 @@ function stats_mes(?int $gestorId = null): array
               SUM(status = 'pendente') AS pend,
               COALESCE(SUM(CASE WHEN status = 'aprovada' AND data BETWEEN ? AND ? THEN minutos END), 0) AS aprov,
               SUM(status <> 'cancelada' AND data BETWEEN ? AND ?) AS qtd
-            FROM solicitacoes WHERE 1=1 $where", [$ini, $fim, $ini, $fim])->fetch();
+            FROM solicitacoes WHERE excluido_em IS NULL $where", [$ini, $fim, $ini, $fim])->fetch();
     return ['pend' => (int)$r['pend'], 'aprov' => (int)$r['aprov'], 'qtd' => (int)$r['qtd']];
 }
 

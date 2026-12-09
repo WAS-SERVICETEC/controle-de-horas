@@ -43,7 +43,7 @@ foreach ($funs as $i => $f) $porNome[mb_strtoupper(trim($f[1]))] = $i;
 $sol = []; $solTot = [];
 if ($meses) {
     $q2 = q("SELECT DATE_FORMAT(data, '%Y-%m') ym, matricula, colaborador, SUM(minutos) m FROM solicitacoes
-             WHERE status = 'aprovada' AND data >= ? GROUP BY ym, matricula, colaborador", [$meses[0] . '-01']);
+             WHERE status = 'aprovada' AND excluido_em IS NULL AND data >= ? GROUP BY ym, matricula, colaborador", [$meses[0] . '-01']);
     foreach ($q2 as $r) {
         $solTot[$r['ym']] = ($solTot[$r['ym']] ?? 0) + (int)$r['m'];
         if (!isset($mi[$r['ym']])) continue;

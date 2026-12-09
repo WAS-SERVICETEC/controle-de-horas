@@ -6,13 +6,13 @@ $u = exigir_login();
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'cancelar') {
     csrf_check();
     $n = q("UPDATE solicitacoes SET status = 'cancelada', decidido_em = NOW(), observacao = 'Cancelada pelo gestor'
-            WHERE id = ? AND gestor_id = ? AND status = 'pendente'", [(int)$_POST['id'], $u['id']])->rowCount();
+            WHERE id = ? AND gestor_id = ? AND status = 'pendente' AND excluido_em IS NULL", [(int)$_POST['id'], $u['id']])->rowCount();
     flash($n ? 'Solicitação cancelada.' : 'Essa solicitação já foi decidida e não pode mais ser cancelada.', $n ? 'ok' : 'erro');
     redirect('minhas.php');
 }
 
 $rows = q('SELECT s.*, a.nome AS aprovador_nome FROM solicitacoes s LEFT JOIN usuarios a ON a.id = s.aprovador_id
-           WHERE s.gestor_id = ? ORDER BY s.criado_em DESC LIMIT 300', [$u['id']])->fetchAll();
+           WHERE s.gestor_id = ? AND s.excluido_em IS NULL ORDER BY s.criado_em DESC LIMIT 300', [$u['id']])->fetchAll();
 
 cabecalho('Minhas solicitações', $u, 'minhas');
 bloco_stats(stats_mes((int)$u['id']), 'Números das suas solicitações.');

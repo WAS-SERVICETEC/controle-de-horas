@@ -17,13 +17,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $novo = $acao === 'aprovar' ? 'aprovada' : 'recusada';
     $n = q("UPDATE solicitacoes SET status = ?, aprovador_id = ?, decidido_em = NOW(), observacao = ?
-            WHERE id = ? AND status = 'pendente'", [$novo, $u['id'], $obs, $id])->rowCount();
+            WHERE id = ? AND status = 'pendente' AND excluido_em IS NULL", [$novo, $u['id'], $obs, $id])->rowCount();
     flash($n ? 'Solicitação ' . ($novo === 'aprovada' ? 'aprovada.' : 'recusada.') : 'Essa solicitação já tinha sido decidida ou cancelada.', $n ? 'ok' : 'erro');
     redirect('aprovacao.php');
 }
 
 $rows = q("SELECT s.*, g.nome AS gestor_nome FROM solicitacoes s JOIN usuarios g ON g.id = s.gestor_id
-           WHERE s.status = 'pendente' ORDER BY s.data, s.criado_em")->fetchAll();
+           WHERE s.status = 'pendente' AND s.excluido_em IS NULL ORDER BY s.data, s.criado_em")->fetchAll();
 
 /**
  * Raio-X para decidir: o que a folha do Domínio já pagou de hora extra a essa pessoa e quanto esta solicitação deve custar.
@@ -97,7 +97,7 @@ $raio = function (array $r) use ($emp, $ultFolha): ?array {
     $sis = q("SELECT COALESCE(SUM(CASE WHEN status = 'aprovada' THEN minutos END), 0) ap,
                      COALESCE(SUM(CASE WHEN status = 'pendente' AND id <> ? THEN minutos END), 0) pe,
                      SUM(status = 'aprovada') nap
-              FROM solicitacoes WHERE data BETWEEN ? AND ? AND (matricula = ? AND matricula <> '' OR UPPER(TRIM(colaborador)) = UPPER(TRIM(?)))",
+              FROM solicitacoes WHERE excluido_em IS NULL AND data BETWEEN ? AND ? AND (matricula = ? AND matricula <> '' OR UPPER(TRIM(colaborador)) = UPPER(TRIM(?)))",
              [$r['id'], $m1, $m2, (string)$r['matricula'], $r['colaborador']])->fetch();
     $o['mesAprov'] = (int)$sis['ap']; $o['mesPend'] = (int)$sis['pe']; $o['mesNAprov'] = (int)$sis['nap'];
     $o['mesRef'] = $m1;
