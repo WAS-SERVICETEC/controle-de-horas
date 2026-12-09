@@ -410,5 +410,7 @@
   montarCubo();
   tempo.setAttribute('tabindex', '0');
   tudo(false);
+  var pf = new URLSearchParams(location.search).get('fun');
+  if (pf) { var fi = D.funs.findIndex(function (f) { return String(f[0]) === pf; }); if (fi >= 0) { S.a = Math.max(0, NM - 12); tudo(false); abrirFicha(fi); } }
   if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener && matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () { tudo(false); });
 })();
