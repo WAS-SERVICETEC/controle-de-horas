@@ -1,138 +1,131 @@
 <?php
 /**
- * Painel de horas extras pagas na folha (Domínio, empresa folha_empresa = 58): total geral, por departamento,
- * mês a mês e por funcionário, com o valor pago. Os dados chegam pelo api_folha.php (script Perl do servidor Apoio).
- * Só administrador e aprovadora (são valores de salário).
+ * Painel de horas extras pagas na folha (Domínio, empresa folha_empresa = 58).
+ * O servidor só agrega (competência × funcionário × evento) e entrega um JSON; todo o filtro cruzado
+ * (período, departamento, tipo, pessoa) acontece no navegador, em assets/painel.js.
+ * Dados chegam pelo api_folha.php (script enviar-horas-extras.pl no servidor Apoio). Só administrador e aprovadora.
  */
 require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
 $u = exigir_login(['admin', 'aprovador']);
 $emp = folha_emp();
-$MES = ['', 'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 
-$anos = array_map('intval', q('SELECT DISTINCT YEAR(data) a FROM folha_he WHERE emp = ? ORDER BY a DESC', [$emp])->fetchAll(PDO::FETCH_COLUMN));
-$ano = (int)($_GET['ano'] ?? ($anos[0] ?? date('Y')));
-if ($anos && !in_array($ano, $anos, true)) $ano = $anos[0];
-$mes = (int)($_GET['mes'] ?? 0); if ($mes < 0 || $mes > 12) $mes = 0;
-$depto = (string)($_GET['depto'] ?? '');
-$fun = (int)($_GET['fun'] ?? 0);
+$tipoDe = function (string $nome): string {
+    $n = mb_strtoupper($nome);
+    if (str_contains($n, 'DSR') || str_contains($n, 'REFLEXO')) return 'dsr';
+    if (str_contains($n, 'ANTERIOR')) return 'ant';
+    if (preg_match('/100\s*%/', $n)) return '100';
+    if (preg_match('/\d+\s*%/', $n)) return '50';
+    return 'out';
+};
 
-$ini = $mes ? sprintf('%04d-%02d-01', $ano, $mes) : "$ano-01-01";
-$fim = $mes ? date('Y-m-t', strtotime($ini)) : "$ano-12-31";
-$w = 'emp = ? AND data BETWEEN ? AND ?'; $p = [$emp, $ini, $fim];
-if ($depto !== '') { $w .= ' AND cod_depto = ?'; $p[] = (int)$depto; }
-$wf = $w; $pf = $p;
-if ($fun) { $wf .= ' AND cod_fun = ?'; $pf[] = $fun; }
-
-$tot = q("SELECT COALESCE(SUM(horas),0) h, COALESCE(SUM(valor),0) v, COUNT(DISTINCT cod_fun) f FROM folha_he WHERE $wf", $pf)->fetch();
-$porDepto = q("SELECT cod_depto, MAX(depto) depto, SUM(horas) h, SUM(valor) v, COUNT(DISTINCT cod_fun) f FROM folha_he WHERE emp = ? AND data BETWEEN ? AND ?" . ($fun ? ' AND cod_fun = ?' : '') . " GROUP BY cod_depto ORDER BY v DESC", $fun ? [$emp, $ini, $fim, $fun] : [$emp, $ini, $fim])->fetchAll();
-$porMes = []; foreach (q("SELECT MONTH(data) m, SUM(horas) h, SUM(valor) v FROM folha_he WHERE emp = ? AND YEAR(data) = ?" . ($depto !== '' ? ' AND cod_depto = ?' : '') . ($fun ? ' AND cod_fun = ?' : '') . " GROUP BY m", array_merge([$emp, $ano], $depto !== '' ? [(int)$depto] : [], $fun ? [$fun] : []))->fetchAll() as $r) $porMes[(int)$r['m']] = $r;
-$porEvento = q("SELECT cod_eve, MAX(evento) evento, SUM(horas) h, SUM(valor) v FROM folha_he WHERE $wf GROUP BY cod_eve ORDER BY v DESC", $pf)->fetchAll();
-$porFun = q("SELECT cod_fun, MAX(nome) nome, MAX(depto) depto, MAX(cargo) cargo, SUM(horas) h, SUM(valor) v FROM folha_he WHERE $w GROUP BY cod_fun ORDER BY v DESC", $p)->fetchAll();
-$deptos = q('SELECT cod_depto, MAX(depto) depto FROM folha_he WHERE emp = ? GROUP BY cod_depto ORDER BY depto', [$emp])->fetchAll();
-$ult = q('SELECT em, linhas FROM folha_envios WHERE emp = ? ORDER BY id DESC LIMIT 1', [$emp])->fetch();
-
-$funInfo = null; $solic = null;
-if ($fun) {
-    $funInfo = q('SELECT MAX(nome) nome, MAX(cargo) cargo, MAX(depto) depto, MAX(cpf) cpf FROM folha_he WHERE emp = ? AND cod_fun = ?', [$emp, $fun])->fetch();
-    // o que foi pedido e aprovado aqui no sistema para a mesma pessoa no período (matrícula = código do funcionário no Domínio, ou o nome)
-    $solic = q("SELECT COALESCE(SUM(minutos),0) m, COUNT(*) n FROM solicitacoes WHERE status = 'aprovada' AND data BETWEEN ? AND ? AND (matricula = ? OR colaborador = ?)",
-        [$ini, $fim, (string)$fun, (string)($funInfo['nome'] ?? '')])->fetch();
+$deptos = []; $funs = []; $eventos = []; $meses = []; $rows = [];
+$di = []; $fi = []; $ei = []; $mi = [];
+$st = q("SELECT DATE_FORMAT(data, '%Y-%m') ym, cod_fun, MAX(nome) nome, MAX(cargo) cargo, cod_depto, MAX(depto) depto, cod_eve, MAX(evento) evento,
+                SUM(horas) h, SUM(valor) v
+         FROM folha_he WHERE emp = ? GROUP BY ym, cod_fun, cod_depto, cod_eve ORDER BY ym", [$emp]);
+foreach ($st as $r) {
+    $ym = $r['ym'];
+    if (!isset($mi[$ym])) { $mi[$ym] = count($meses); $meses[] = $ym; }
+    $dk = (string)$r['cod_depto'];
+    if (!isset($di[$dk])) { $di[$dk] = count($deptos); $deptos[] = [$dk, trim((string)$r['depto']) ?: 'Sem departamento']; }
+    $fk = (string)$r['cod_fun'];
+    if (!isset($fi[$fk])) { $fi[$fk] = count($funs); $funs[] = [(int)$fk, (string)$r['nome'], (string)$r['cargo'], $di[$dk]]; }
+    else $funs[$fi[$fk]][3] = $di[$dk];   // fica o departamento mais recente
+    $ek = (string)$r['cod_eve'];
+    if (!isset($ei[$ek])) { $ei[$ek] = count($eventos); $eventos[] = [(int)$ek, (string)$r['evento'], $tipoDe((string)$r['evento'])]; }
+    $rows[] = [$mi[$ym], $fi[$fk], $ei[$ek], $di[$dk], round((float)$r['h'], 2), round((float)$r['v'], 2)];   // competência, funcionário, evento, depto, horas, valor
 }
 
-$qs = function (array $mud) use ($ano, $mes, $depto, $fun): string {
-    $a = array_merge(['ano' => $ano, 'mes' => $mes ?: null, 'depto' => $depto !== '' ? $depto : null, 'fun' => $fun ?: null], $mud);
-    return 'painel.php?' . http_build_query(array_filter($a, fn($v) => $v !== null && $v !== ''));
-};
-$maxDepto = max([1, ...array_map(fn($r) => (float)$r['v'], $porDepto)]);
-$maxMes = max([1, ...array_map(fn($r) => (float)$r['v'], $porMes)]);
-$periodo = $mes ? $MES[$mes] . '/' . $ano : (string)$ano;
-$vh = (float)$tot['h'] > 0 ? (float)$tot['v'] / (float)$tot['h'] : 0;
+// solicitações aprovadas aqui no sistema, por competência e funcionário (matrícula = código no Domínio, ou o nome)
+$porNome = [];
+foreach ($funs as $i => $f) $porNome[mb_strtoupper(trim($f[1]))] = $i;
+$sol = []; $solTot = [];
+if ($meses) {
+    $q2 = q("SELECT DATE_FORMAT(data, '%Y-%m') ym, matricula, colaborador, SUM(minutos) m FROM solicitacoes
+             WHERE status = 'aprovada' AND data >= ? GROUP BY ym, matricula, colaborador", [$meses[0] . '-01']);
+    foreach ($q2 as $r) {
+        $solTot[$r['ym']] = ($solTot[$r['ym']] ?? 0) + (int)$r['m'];
+        if (!isset($mi[$r['ym']])) continue;
+        $f = $fi[(string)(int)$r['matricula']] ?? ($porNome[mb_strtoupper(trim((string)$r['colaborador']))] ?? null);
+        if ($f !== null) $sol[] = [$mi[$r['ym']], $f, (int)$r['m']];
+    }
+}
+$ult = q('SELECT em, linhas FROM folha_envios WHERE emp = ? ORDER BY id DESC LIMIT 1', [$emp])->fetch();
+
+$dados = ['emp' => $emp, 'meses' => $meses, 'deptos' => $deptos, 'funs' => $funs, 'eventos' => $eventos, 'rows' => $rows,
+          'sol' => $sol, 'solTot' => $solTot, 'ult' => $ult ? fmt_dh($ult['em']) : null];
 
 cabecalho('Painel de horas', $u, 'painel');
 ?>
-<section class="card">
-  <div class="ph-cab">
+<link rel="stylesheet" href="assets/painel.css?v=<?= @filemtime(__DIR__ . '/assets/painel.css') ?>">
+<div class="hx" id="hx">
+<?php if (!$rows): ?>
+  <section class="card"><h1>Painel de horas extras</h1><p class="sub">Ainda não chegaram dados da folha. No servidor Apoio: <code>perl /opt/crm/enviar-horas-extras.pl</code>.</p></section>
+<?php else: ?>
+  <header class="hx-topo">
     <div>
-      <h1><?= $fun && $funInfo ? e($funInfo['nome']) : 'Horas extras pagas na folha' ?></h1>
-      <p class="sub"><?= $fun && $funInfo ? e(trim(($funInfo['cargo'] ?? '') . ' · ' . ($funInfo['depto'] ?? ''), ' ·')) . ' · ' : '' ?>Domínio · empresa <?= $emp ?> · <?= e($periodo) ?><?= $ult ? ' · atualizado em ' . e(fmt_dh($ult['em'])) : '' ?></p>
+      <h1 class="hx-tit" data-hx-tit>Horas extras</h1>
+      <p class="sub" data-hx-sub>Domínio · empresa <?= $emp ?><?= $ult ? ' · folha lida em ' . e(fmt_dh($ult['em'])) : '' ?></p>
     </div>
-    <form method="get" class="ph-filtros">
-      <label>Ano<select name="ano" onchange="this.form.submit()"><?php foreach ($anos ?: [$ano] as $a): ?><option<?= $a === $ano ? ' selected' : '' ?>><?= $a ?></option><?php endforeach; ?></select></label>
-      <label>Mês<select name="mes" onchange="this.form.submit()"><option value="0">Ano todo</option><?php for ($m = 1; $m <= 12; $m++): ?><option value="<?= $m ?>"<?= $m === $mes ? ' selected' : '' ?>><?= $MES[$m] ?></option><?php endfor; ?></select></label>
-      <label>Departamento<select name="depto" onchange="this.form.submit()"><option value="">Todos</option><?php foreach ($deptos as $d): ?><option value="<?= (int)$d['cod_depto'] ?>"<?= (string)$d['cod_depto'] === $depto ? ' selected' : '' ?>><?= e($d['depto']) ?></option><?php endforeach; ?></select></label>
-      <label>Funcionário<select name="fun" onchange="this.form.submit()"><option value="">Todos</option><?php foreach ($porFun as $f): ?><option value="<?= (int)$f['cod_fun'] ?>"<?= (int)$f['cod_fun'] === $fun ? ' selected' : '' ?>><?= e($f['nome']) ?></option><?php endforeach; ?></select></label>
-      <noscript><button class="btn sm">Ver</button></noscript>
-    </form>
-  </div>
-  <?php if (!$anos): ?>
-    <p class="vazio">Ainda não chegaram dados da folha. No servidor Apoio: <code>perl /var/www/cgi-bin/enviar-horas-extras.pl</code> (veja o README).</p>
-  <?php else: ?>
-  <div class="grid ph-kpis">
-    <div class="ph-kpi"><small>Horas extras</small><b><?= fmt_hdec((float)$tot['h']) ?></b><span><?= e($periodo) ?></span></div>
-    <div class="ph-kpi destaque"><small>Valor pago</small><b><?= fmt_rs((float)$tot['v']) ?></b><span>eventos de hora extra</span></div>
-    <div class="ph-kpi"><small><?= $fun ? 'Pedido e aprovado aqui' : 'Funcionários com hora extra' ?></small><b><?= $fun ? fmt_horas((int)($solic['m'] ?? 0)) : (int)$tot['f'] ?></b><span><?= $fun ? (int)($solic['n'] ?? 0) . ' solicitação(ões) aprovada(s)' : ($depto !== '' ? 'no departamento' : 'na empresa ' . $emp) ?></span></div>
-    <div class="ph-kpi"><small>Valor médio da hora</small><b><?= $vh ? fmt_rs($vh) : '—' ?></b><span>valor ÷ horas</span></div>
-  </div>
-  <?php endif; ?>
-</section>
+    <div class="hx-acoes">
+      <label class="hx-busca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" placeholder="Buscar funcionário" data-hx-busca aria-label="Buscar funcionário" list="hx-nomes"><datalist id="hx-nomes"></datalist></label>
+      <button type="button" class="btn sm" data-hx-csv>Baixar CSV</button>
+    </div>
+  </header>
 
-<?php if ($anos): ?>
-<div class="ph-duas">
-  <?php if (!$fun): ?>
-  <section class="card">
-    <h2>Por departamento</h2>
-    <div class="ph-barras">
-      <?php foreach ($porDepto as $r): $pct = (float)$tot['v'] > 0 && $depto === '' ? (float)$r['v'] / (float)$tot['v'] * 100 : 0; ?>
-        <a class="ph-barra<?= (string)$r['cod_depto'] === $depto ? ' on' : '' ?>" href="<?= e($qs(['depto' => (string)$r['cod_depto'] === $depto ? null : (string)$r['cod_depto'], 'fun' => null])) ?>">
-          <span class="ph-b-nome"><?= e($r['depto'] ?: 'Sem departamento') ?><small><?= (int)$r['f'] ?> func. · <?= fmt_hdec((float)$r['h']) ?></small></span>
-          <span class="ph-b-trilho"><i style="width:<?= round((float)$r['v'] / $maxDepto * 100, 1) ?>%"></i></span>
-          <span class="ph-b-valor"><?= fmt_rs((float)$r['v']) ?><?= $pct ? '<small>' . number_format($pct, 1, ',', '') . '%</small>' : '' ?></span>
-        </a>
-      <?php endforeach; ?>
-    </div>
+  <section class="hx-tempo" aria-label="Linha do tempo: escolha um mês ou arraste para um período">
+    <div class="hx-tempo-barras" data-hx-tempo></div>
+    <div class="hx-tempo-rod"><span class="sub" data-hx-periodo></span>
+      <span class="hx-atalhos"><button type="button" data-hx-at="1">Último mês</button><button type="button" data-hx-at="3">3 meses</button><button type="button" data-hx-at="12">12 meses</button><button type="button" data-hx-at="ano">Ano</button><button type="button" data-hx-at="tudo">Tudo</button></span></div>
   </section>
-  <?php else: ?>
-  <section class="card">
-    <h2>Folha × solicitações</h2>
-    <p>Pago na folha: <b><?= fmt_hdec((float)$tot['h']) ?></b><br>Pedido e aprovado aqui: <b><?= fmt_horas((int)($solic['m'] ?? 0)) ?></b> (<?= number_format((int)($solic['m'] ?? 0) / 60, 2, ',', '.') ?> h)</p>
-    <p class="sub">A ligação é pela matrícula (= código do funcionário no Domínio) ou pelo nome. Diferença grande pode ser hora feita sem solicitação, ou solicitação de outro mês de folha.</p>
-    <a class="btn sm" href="<?= e($qs(['fun' => null])) ?>">← Voltar para todos</a>
-  </section>
-  <?php endif; ?>
-  <section class="card">
-    <h2>Mês a mês · <?= $ano ?></h2>
-    <div class="ph-meses">
-      <?php for ($m = 1; $m <= 12; $m++): $r = $porMes[$m] ?? null; $v = $r ? (float)$r['v'] : 0; ?>
-        <a class="ph-mes<?= $m === $mes ? ' on' : '' ?>" href="<?= e($qs(['mes' => $m === $mes ? null : $m])) ?>" title="<?= $MES[$m] ?>: <?= fmt_hdec($r ? (float)$r['h'] : 0) ?> · <?= fmt_rs($v) ?>">
-          <span class="ph-m-v"><?= $v ? number_format($v / 1000, 1, ',', '') . 'k' : '' ?></span>
-          <span class="ph-m-col"><i style="height:<?= round($v / $maxMes * 100, 1) ?>%"></i></span>
-          <span class="ph-m-n"><?= $MES[$m] ?></span>
-        </a>
-      <?php endfor; ?>
-    </div>
-    <p class="sub">Valor pago em milhares de reais. Toque num mês para filtrar.</p>
-  </section>
-</div>
 
-<div class="ph-duas">
-  <section class="card">
-    <h2>Por tipo de hora extra</h2>
-    <div class="tablewrap"><table class="tbl">
-      <thead><tr><th>Evento</th><th class="num">Horas</th><th class="num">Valor</th></tr></thead>
-      <tbody><?php foreach ($porEvento as $r): ?><tr><td><?= e($r['evento']) ?> <small class="sub"><?= (int)$r['cod_eve'] ?></small></td><td class="num"><?= fmt_hdec((float)$r['h']) ?></td><td class="num"><?= fmt_rs((float)$r['v']) ?></td></tr><?php endforeach; ?></tbody>
-    </table></div>
+  <div class="hx-filtros" data-hx-filtros></div>
+
+  <section class="hx-kpis" data-hx-kpis></section>
+
+  <section class="card hx-card">
+    <div class="hx-card-cab">
+      <div><h2>Quanto se paga de hora extra</h2><p class="sub">Por competência e tipo. Tracejada: média dos 12 meses anteriores ao fim do período. Clique numa barra para abrir o mês.</p></div>
+      <div class="hx-seg" data-hx-medida role="tablist"><button type="button" class="on" data-m="v">R$</button><button type="button" data-m="h">Horas</button><button type="button" data-m="p">Pessoas</button></div>
+    </div>
+    <div class="hx-leg" data-hx-leg></div>
+    <div class="hx-graf" data-hx-graf></div>
   </section>
-  <?php if (!$fun): ?>
-  <section class="card">
-    <h2>Quem mais fez hora extra</h2>
-    <div class="tablewrap"><table class="tbl">
-      <thead><tr><th>Funcionário</th><th class="num">Horas</th><th class="num">Valor</th></tr></thead>
-      <tbody><?php foreach (array_slice($porFun, 0, 25) as $r): ?><tr><td><a href="<?= e($qs(['fun' => (int)$r['cod_fun']])) ?>"><?= e($r['nome']) ?></a><small class="sub ph-quem"><?= e($r['depto']) ?></small></td><td class="num"><?= fmt_hdec((float)$r['h']) ?></td><td class="num"><?= fmt_rs((float)$r['v']) ?></td></tr><?php endforeach; ?></tbody>
-    </table></div>
-    <?php if (count($porFun) > 25): ?><p class="sub">Mais <?= count($porFun) - 25 ?> funcionário(s): escolha no filtro Funcionário.</p><?php endif; ?>
+
+  <section class="card hx-card">
+    <div class="hx-card-cab"><div><h2>Onde a hora extra se concentra</h2><p class="sub">Departamento × competência, na mesma medida do gráfico acima. Clique numa célula ou num departamento para filtrar.</p></div></div>
+    <div class="hx-calor-wrap"><div class="hx-calor" data-hx-calor></div></div>
   </section>
-  <?php endif; ?>
-</div>
+
+  <div class="hx-duas">
+    <section class="card hx-card">
+      <div class="hx-card-cab"><div><h2>Por departamento</h2><p class="sub" data-hx-dep-sub></p></div></div>
+      <div class="hx-deps" data-hx-deps></div>
+    </section>
+    <section class="card hx-card">
+      <div class="hx-card-cab"><div><h2>Quem mais fez</h2><p class="sub" data-hx-pes-sub></p></div>
+        <div class="hx-seg" data-hx-pes-f><button type="button" class="on" data-f="todos">Todos</button><button type="button" data-f="hab">Habituais</button><button type="button" data-f="sem">Sem solicitação</button></div></div>
+      <div class="hx-pes" data-hx-pes></div>
+    </section>
+  </div>
+
+  <section class="card hx-card">
+    <div class="hx-card-cab"><div><h2>Folha × solicitações aprovadas</h2><p class="sub">Horas extras pagas (50% e 100%) comparadas com as horas pedidas e aprovadas aqui no sistema, por competência.</p></div></div>
+    <div class="hx-gov" data-hx-gov></div>
+  </section>
 <?php endif; ?>
+</div>
+
+<div class="hx-gaveta" data-hx-gaveta hidden>
+  <div class="hx-gaveta-fundo" data-hx-fechar></div>
+  <aside class="hx-gaveta-painel" role="dialog" aria-modal="true" aria-labelledby="hx-g-nome">
+    <button type="button" class="hx-x" data-hx-fechar aria-label="Fechar">×</button>
+    <div data-hx-g></div>
+  </aside>
+</div>
+
+<script type="application/json" id="hx-dados"><?= json_encode($dados, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
+<script src="assets/vendor/apexcharts.min.js"></script>
+<script src="assets/painel.js?v=<?= @filemtime(__DIR__ . '/assets/painel.js') ?>"></script>
 <?php rodape(); ?>
