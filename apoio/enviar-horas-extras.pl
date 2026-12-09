@@ -69,6 +69,8 @@ if (!(defined $CFG{dsn} && length $CFG{dsn}) && -r $acessos) {
 	print "$agora acesso ao Domínio lido de $acessos\n" if $teste && $CFG{dsn};
 }
 die "$agora Falta 'dsn' do Domínio (em $arqConf ou \$bancoDominio no $acessos).\n" unless defined $CFG{dsn} && length $CFG{dsn};
+# $bancoDominio pode ser o DSN inteiro ("DBI:ODBC:Contabil") ou só o nome da conexão ODBC ("Contabil")
+$CFG{dsn} = "dbi:ODBC:$CFG{dsn}" unless $CFG{dsn} =~ /^dbi:/i;
 unless ($teste) { for my $k (qw(chave url)) { die "$agora Falta '$k' em $arqConf.\n" unless defined $CFG{$k} && length $CFG{$k}; } }
 
 my $dom = DBI->connect($CFG{dsn}, $CFG{usuario} // '', $CFG{senha} // '', { RaiseError => 1, PrintError => 0, LongReadLen => 4000 })
