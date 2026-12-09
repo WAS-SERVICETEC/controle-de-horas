@@ -3,6 +3,19 @@ require __DIR__ . '/inc/bootstrap.php';
 require __DIR__ . '/inc/layout.php';
 $u = exigir_login();
 $todos = pode_aprovar($u);
+$admin = $u['perfil'] === 'admin';
+
+// Excluir solicitações (só administrador): uma pela linha ou várias marcadas. Apaga de vez.
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['acao'] ?? '') === 'excluir') {
+    csrf_check();
+    if (!$admin) { flash('Só o administrador pode excluir solicitações.', 'erro'); redirect('historico.php'); }
+    $ids = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['ids'] ?? [])))));
+    $n = 0;
+    if ($ids) $n = q('DELETE FROM solicitacoes WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')', $ids)->rowCount();
+    flash($n ? $n . ' solicitação(ões) excluída(s).' : 'Nenhuma solicitação marcada.', $n ? 'ok' : 'erro');
+    $volta = (string)($_POST['volta'] ?? '');
+    redirect('historico.php' . (str_starts_with($volta, '?') ? $volta : ''));
+}
 
 $mes = (string)($_GET['mes'] ?? date('Y-m'));
 $status = (string)($_GET['status'] ?? '');
@@ -61,11 +74,20 @@ cabecalho('Histórico', $u, 'historico');
 <?php if (!$rows): ?>
   <div class="empty">Nenhuma solicitação neste filtro.</div>
 <?php else: ?>
+<?php if ($admin): ?>
+<form method="post" id="f-excluir" data-confirm="Excluir de vez as solicitações marcadas? Não dá para desfazer.">
+  <?= csrf_field() ?><input type="hidden" name="acao" value="excluir"><input type="hidden" name="volta" value="<?= e($_SERVER['QUERY_STRING'] ? '?' . $_SERVER['QUERY_STRING'] : '') ?>">
+</form>
+<div class="excl-barra"><label><input type="checkbox" data-marcar-todas> Marcar todas</label>
+  <button class="btn sm bad" type="submit" form="f-excluir" data-excl-btn disabled>Excluir marcadas</button>
+  <span class="sub">Só o administrador vê esta opção. A exclusão apaga a solicitação de vez.</span></div>
+<?php endif; ?>
 <div class="tablewrap"><table>
-  <thead><tr><th>Data</th><th>Colaborador</th><th>Horário</th><th>Horas</th><th>Gestor</th><th>Status</th><th>Decisão</th></tr></thead>
+  <thead><tr><?php if ($admin): ?><th style="width:32px"></th><?php endif; ?><th>Data</th><th>Colaborador</th><th>Horário</th><th>Horas</th><th>Gestor</th><th>Status</th><th>Decisão</th></tr></thead>
   <tbody>
   <?php foreach ($rows as $r): ?>
     <tr>
+      <?php if ($admin): ?><td><input type="checkbox" name="ids[]" value="<?= (int)$r['id'] ?>" form="f-excluir" data-excl aria-label="Marcar <?= e($r['colaborador']) ?>"></td><?php endif; ?>
       <td class="num"><?= fmt_data($r['data']) ?></td>
       <td><?= e($r['colaborador']) ?><div class="sub"><?= e(mb_strimwidth($r['motivo'], 0, 120, '…')) ?></div></td>
       <td class="num"><?= hm($r['inicio']) ?>–<?= hm($r['fim']) ?></td>
@@ -77,6 +99,16 @@ cabecalho('Histórico', $u, 'historico');
   <?php endforeach; ?>
   </tbody>
 </table></div>
+<?php if ($admin): ?>
+<script>
+(function () {
+  var marcas = [].slice.call(document.querySelectorAll('[data-excl]')), todas = document.querySelector('[data-marcar-todas]'), btn = document.querySelector('[data-excl-btn]');
+  var atu = function () { var n = marcas.filter(function (c) { return c.checked; }).length; btn.disabled = !n; btn.textContent = n ? 'Excluir ' + n + ' marcada(s)' : 'Excluir marcadas'; todas.checked = n && n === marcas.length; };
+  marcas.forEach(function (c) { c.addEventListener('change', atu); });
+  todas.addEventListener('change', function () { marcas.forEach(function (c) { c.checked = todas.checked; }); atu(); });
+})();
+</script>
+<?php endif; ?>
 <p class="hint mono"><?= count($rows) ?> solicitação(ões) · <?= fmt_horas($totAprov) ?> aprovadas neste filtro</p>
 <?php endif;
 rodape();
