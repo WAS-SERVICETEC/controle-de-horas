@@ -106,6 +106,8 @@ while (my $r = $sth->fetchrow_hashref('NAME_uc')) {
 	my $data = substr($r->{DATAFOLHA} // '', 0, 10);
 	next unless $data =~ /^\d{4}-\d{2}-\d{2}$/;
 	my ($h, $v) = (($r->{HORAS} // 0) + 0, ($r->{VALOR} // 0) + 0);
+	# reflexo no DSR é só valor: a quantidade informada nele não é hora trabalhada (não soma nas horas)
+	$h = 0 if ($r->{EVENTO} // '') =~ /DSR|REFLEXO/i;
 	push @linhas, {
 		cod_fun => $r->{COD_FUN} + 0, cpf => txt($r->{CPF}), nome => txt($r->{NOMEFUN}),
 		cod_cargo => defined $r->{CODCARGO} ? $r->{CODCARGO} + 0 : undef, cargo => txt($r->{CARGO}),
@@ -115,13 +117,15 @@ while (my $r = $sth->fetchrow_hashref('NAME_uc')) {
 	};
 	my $m = substr($data, 0, 7); $porMes{$m}{h} += $h; $porMes{$m}{v} += $v; $porMes{$m}{n}++;
 }
+$sth->finish;
 $dom->disconnect;
 
 if ($teste) {
 	printf "%s empresa %d desde %s · horas em %s · %d lançamento(s) de hora extra\n", $agora, $emp, $CFG{desde}, $colH, scalar @linhas;
 	printf "  %s  %5d lanç.  %10.2f h  R\$ %12.2f\n", $_, $porMes{$_}{n}, $porMes{$_}{h}, $porMes{$_}{v} for sort keys %porMes;
-	my %ev; $ev{$_->{cod_eve} . ' ' . $_->{evento}}++ for @linhas;
-	print "  eventos: " . join(' · ', map { "$_ ($ev{$_})" } sort keys %ev) . "\n";
+	my %ev; for (@linhas) { my $k = $_->{cod_eve} . ' ' . $_->{evento}; $ev{$k}{n}++; $ev{$k}{h} += $_->{horas}; $ev{$k}{v} += $_->{valor}; }
+	print "  por evento:\n";
+	printf "    %-34s %5d lanç.  %10.2f h  R\$ %12.2f\n", $_, $ev{$_}{n}, $ev{$_}{h}, $ev{$_}{v} for sort keys %ev;
 	print "  (teste: nada foi enviado)\n";
 	exit 0;
 }
