@@ -22,4 +22,11 @@ foreach (array_slice(preg_split('/\s+/', $termo), 0, 5) as $p) {
     $params[] = addcslashes($p, '%_\\') . '%';
 }
 $rows = q('SELECT id, matricula, nome, setor FROM colaboradores WHERE ativo = 1 AND ' . implode(' AND ', $where) . ' ORDER BY nome LIMIT 15', $params)->fetchAll();
+// o departamento vem da folha do Domínio quando a pessoa está lá; senão fica o do cadastro
+foreach ($rows as &$r) {
+    $d = depto_dominio((string)$r['matricula'], (string)$r['nome']);
+    $r['dominio'] = $d !== '';
+    if ($d !== '') $r['setor'] = $d;
+}
+unset($r);
 echo json_encode($rows, JSON_UNESCAPED_UNICODE);

@@ -76,7 +76,7 @@ document.querySelectorAll('[data-colab]').forEach(function (inp) {
   function marcar(i) { sel = i; Array.prototype.forEach.call(box.children, function (li, k) { li.setAttribute('aria-selected', k === i ? 'true' : 'false'); if (k === i) li.scrollIntoView({ block: 'nearest' }); }); }
   function escolher(c) {
     inp.value = c.nome; hid.value = c.id; mat.value = c.matricula; if (c.setor) set.value = c.setor;
-    info.textContent = 'Matrícula ' + c.matricula + (c.setor ? ' · ' + c.setor : ''); info.className = 'sub ok'; fechar();
+    info.textContent = 'Matrícula ' + c.matricula + (c.setor ? ' · ' + c.setor + (c.dominio ? ' (departamento do Domínio)' : '') : ''); info.className = 'sub ok'; fechar();
   }
   function mostrar(lista) {
     itens = lista; box.replaceChildren();

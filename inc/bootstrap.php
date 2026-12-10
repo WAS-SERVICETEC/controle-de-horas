@@ -242,3 +242,32 @@ function pill(string $status): string
 {
     return '<span class="pill ' . e($status) . '">' . e(STATUS[$status] ?? $status) . '</span>';
 }
+
+/**
+ * Departamento do funcionário na folha do Domínio (o mais recente que veio pelo envio do Apoio).
+ * Procura pela matrícula (= código do funcionário no Domínio) e, sem ela, pelo nome igual.
+ */
+function depto_dominio(string $matricula, string $nome): string
+{
+    static $cache = [];
+    $k = $matricula . '|' . mb_strtoupper(trim($nome));
+    if (isset($cache[$k])) return $cache[$k];
+    $d = false;
+    try {
+        if (ctype_digit(trim($matricula))) {
+            $d = q('SELECT depto FROM folha_he WHERE emp = ? AND cod_fun = ? ORDER BY data DESC LIMIT 1', [folha_emp(), (int)$matricula])->fetchColumn();
+        }
+        if (($d === false || $d === '') && trim($nome) !== '') {
+            $d = q('SELECT depto FROM folha_he WHERE emp = ? AND UPPER(TRIM(nome)) = UPPER(TRIM(?)) ORDER BY data DESC LIMIT 1', [folha_emp(), $nome])->fetchColumn();
+        }
+    } catch (Throwable $e) { $d = false; }
+    return $cache[$k] = $d === false ? '' : depto_nome((string)$d);
+}
+
+/** "PRODUÇÃO SURFAÇAGEM" → "Produção Surfaçagem" (preposições minúsculas). */
+function depto_nome(string $d): string
+{
+    $d = mb_convert_case(mb_strtolower(trim($d)), MB_CASE_TITLE, 'UTF-8');
+    return preg_replace_callback('/\s(De|Da|Do|Das|Dos|E)\b/u', fn($m) => ' ' . mb_strtolower($m[1]), $d);
+}
+

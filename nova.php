@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($colab) {
             $v['colaborador'] = $colab['nome'];
             $v['matricula'] = $colab['matricula'];
-            if ($v['setor'] === '') $v['setor'] = $colab['setor'];
+            if ($v['setor'] === '') $v['setor'] = depto_dominio((string)$colab['matricula'], (string)$colab['nome']) ?: $colab['setor'];
         }
     }
     if (!$colab && $temLista) {
